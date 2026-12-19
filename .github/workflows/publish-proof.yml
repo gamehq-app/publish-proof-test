@@ -1,8 +1,10 @@
+# GitHub certifies every change to the list of picks: which files, which commit, when. Nothing here can set what the
+# certificate says. One push carries one commit, so the files certified are the ones this commit changed.
 name: publish-proof
 on:
   push:
     branches: [main]
-    paths: ['log/**']
+    paths: ['log/**', 'voids/**']
 permissions:
   contents: read
   id-token: write
@@ -10,10 +12,20 @@ permissions:
 jobs:
   certify:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v7
-      - id: attest
-        uses: actions/attest-build-provenance@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          subject-path: 'log/*.csv'
-      - run: date -u +%FT%TZ && sha256sum log/*.csv && git log -1 --format='%H %cI'
+          fetch-depth: 2
+          persist-credentials: false
+      - id: changed
+        run: |
+          {
+            echo 'files<<END'
+            git diff-tree --root --no-commit-id --name-only --diff-filter=AM -r HEAD -- log voids
+            echo 'END'
+          } >> "$GITHUB_OUTPUT"
+      - if: steps.changed.outputs.files != ''
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: ${{ steps.changed.outputs.files }}
