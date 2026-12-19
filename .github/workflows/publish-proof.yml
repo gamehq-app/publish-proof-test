@@ -1,0 +1,19 @@
+name: publish-proof
+on:
+  push:
+    branches: [main]
+    paths: ['log/**']
+permissions:
+  contents: read
+  id-token: write
+  attestations: write
+jobs:
+  certify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - id: attest
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: 'log/*.csv'
+      - run: date -u +%FT%TZ && sha256sum log/*.csv && git log -1 --format='%H %cI'
