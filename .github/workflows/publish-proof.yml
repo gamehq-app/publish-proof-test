@@ -2,6 +2,8 @@
 # with their full paths, the commit, the commit the list stood at before the push, and GitHub's own number for this run.
 # GitHub counts its runs without gaps, so a push that is left out, or that replaced an earlier one, can be seen by anyone.
 # The files are those that differ between the two commits named, so a push of several commits is certified whole.
+# merges counts the commits in the list's whole history that join two lines. An honest list has none: a merge can take a
+# published file back without leaving a trace in that file's own history.
 name: publish-proof
 on:
   push:
@@ -18,6 +20,8 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
+          filter: tree:0
           persist-credentials: false
       - id: push
         env:
@@ -28,7 +32,7 @@ jobs:
           if [ "$BEFORE" = 0000000000000000000000000000000000000000 ]; then
             from=$(git hash-object -t tree /dev/null)
           else
-            git fetch --quiet --no-tags --depth=1 origin "$BEFORE"
+            git cat-file -e "$BEFORE^{commit}" 2> /dev/null || git fetch --quiet --no-tags origin "$BEFORE"
             from=$BEFORE
           fi
           files=$(git diff --no-renames --name-only --diff-filter=AM -z "$from" HEAD -- log voids days |
@@ -37,7 +41,8 @@ jobs:
             done | jq -sc .)
           jq -nc --argjson run "$GITHUB_RUN_NUMBER" --arg before "$BEFORE" --arg after "$GITHUB_SHA" \
             --argjson forced "$FORCED" --argjson files "$files" \
-            '"record=" + ({run: $run, before: $before, after: $after, forced: $forced, files: $files} | tojson)' -r >> "$GITHUB_OUTPUT"
+            --argjson merges "$(git rev-list --count --min-parents=2 HEAD)" \
+            '"record=" + ({run: $run, before: $before, after: $after, forced: $forced, files: $files, merges: $merges} | tojson)' -r >> "$GITHUB_OUTPUT"
           { echo 'paths<<END'; jq -r '.[].path' <<< "$files"; echo 'END'; } >> "$GITHUB_OUTPUT"
       - uses: actions/attest@508db95dd578ae2727ebd6217d5ba78e4fbda05d # v4.2.1
         with:
